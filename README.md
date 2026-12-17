@@ -1,5 +1,7 @@
 ﻿# JARVIS | Hybrid RAG Assistant
 
+[![Quality checks](https://github.com/vetrivel110/jarvis-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/vetrivel110/jarvis-rag/actions/workflows/ci.yml)
+
 A Python application that answers questions over PDF and text documents using **semantic retrieval, BM25 keyword search, reciprocal rank fusion, and cross-encoder reranking**. Explore it through a Streamlit workspace or an authenticated FastAPI application.
 
 Built as an applied AI engineering portfolio project: readable components, regression tests, synthetic evaluation data, explicit data boundaries, and release documentation.
