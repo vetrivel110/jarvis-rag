@@ -1,0 +1,46 @@
+# Credentials and machine-specific settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+service-account*.json
+.streamlit/secrets.toml
+.agents/
+.codex/
+
+# Private runtime data (documents, accounts, vector indexes, logs)
+data/
+logs/
+tmp/
+output/
+*.db
+*.db-*
+*.sqlite*
+*.log
+
+# Environments, caches and editor files
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+pytest-cache-files-*/
+.ruff_cache/
+.coverage
+htmlcov/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.egg-info/
+dist/
+build/
+
+# Historical one-off repair scripts; not application entry points
+fix_app.py
+fix_tts.py
+FIXES.md

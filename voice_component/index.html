@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: transparent; font-family: 'Outfit', sans-serif; }
+
+  .mic-card {
+    display: flex; align-items: center; gap: 14px;
+    background: linear-gradient(135deg, rgba(10,10,22,0.92), rgba(5,5,15,0.95));
+    border: 1px solid rgba(0,212,255,0.2);
+    border-radius: 18px; padding: 14px 18px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.35);
+    min-height: 72px;
+  }
+
+  /* Orb button */
+  .orb {
+    width: 52px; height: 52px; border-radius: 50%; flex-shrink: 0;
+    background: linear-gradient(135deg, #10b981, #059669);
+    border: 3px solid rgba(255,255,255,0.1);
+    color: white; font-size: 22px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 20px rgba(16,185,129,0.25);
+    transition: all 0.25s ease; position: relative;
+  }
+  .orb:hover { transform: scale(1.06); }
+  .orb.listening {
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    box-shadow: 0 0 30px rgba(239,68,68,0.5);
+    animation: orbPulse 1.3s ease-in-out infinite alternate;
+  }
+  .orb.thinking {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    box-shadow: 0 0 30px rgba(245,158,11,0.5);
+  }
+  @keyframes orbPulse { 0%{transform:scale(1)} 100%{transform:scale(1.08)} }
+
+  /* Waveform bars shown during listening */
+  .wave-bars {
+    position: absolute; bottom: -2px;
+    display: flex; gap: 2px; align-items: flex-end;
+    height: 10px; opacity: 0; transition: opacity 0.2s;
+  }
+  .wave-bars.on { opacity: 1; }
+  .wave-bar {
+    width: 3px; border-radius: 2px; background: rgba(255,255,255,0.8);
+    animation: waveAnim 0.5s ease-in-out infinite alternate;
+  }
+  @keyframes waveAnim { 0%{height:3px} 100%{height:10px} }
+
+  /* Right side */
+  .right { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+
+  .top-row { display: flex; align-items: center; justify-content: space-between; }
+
+  .mic-label {
+    font-size: 10px; font-weight: 700; color: #475569;
+    text-transform: uppercase; letter-spacing: 0.8px;
+  }
+  .status-badge {
+    font-size: 10px; font-weight: 700; padding: 2px 8px;
+    border-radius: 8px; transition: all 0.2s;
+    background: rgba(71,85,105,0.3); color: #64748b;
+  }
+  .status-badge.listening { background: rgba(239,68,68,0.15); color: #ef4444; }
+  .status-badge.done      { background: rgba(16,185,129,0.15); color: #10b981; }
+  .status-badge.thinking  { background: rgba(245,158,11,0.15); color: #f59e0b; }
+
+  .transcript {
+    font-size: 14px; font-weight: 500; color: #94a3b8;
+    min-height: 20px; word-break: break-word;
+    font-style: italic; transition: all 0.2s;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .transcript.live    { color: #e2e8f0; font-style: normal; }
+  .transcript.sending { color: #10b981; font-style: normal; font-weight: 600; }
+  .transcript.error   { color: #f87171; font-style: italic; }
+
+  .hint { font-size: 11px; color: #334155; margin-top: 2px; }
+
+  /* Sending animation dot */
+  @keyframes sendSpin {
+    0%   { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+</style>
+</head>
+<body>
+
+<div class="mic-card">
+  <button class="orb" id="orbBtn" title="Click to speak">
+    🎙️
+    <div class="wave-bars" id="waveBars">
+      <div class="wave-bar" style="animation-delay:0s"></div>
+      <div class="wave-bar" style="animation-delay:0.1s"></div>
+      <div class="wave-bar" style="animation-delay:0.2s"></div>
+      <div class="wave-bar" style="animation-delay:0.05s"></div>
+    </div>
+  </button>
+  <div class="right">
+    <div class="top-row">
+      <div class="mic-label" id="micLabel">🎙️ Voice Input — Click mic to speak</div>
+      <div class="status-badge" id="statusBadge">Standby</div>
+    </div>
+    <div class="transcript" id="transcript">Waiting for voice...</div>
+    <div class="hint" id="hint">Speech is transcribed automatically and sent to JARVIS</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  /* ── Streamlit component protocol ── */
+  function sendToStreamlit(value) {
+    window.parent.postMessage({ type: "streamlit:componentValue", value: value }, "*");
+  }
+  function setHeight(h) {
+    window.parent.postMessage({ type: "streamlit:setFrameHeight", height: h }, "*");
+  }
+  window.parent.postMessage({ type: "streamlit:componentReady", apiVersion: 1 }, "*");
+  setHeight(80);
+
+  /* ── Elements ── */
+  const orb       = document.getElementById("orbBtn");
+  const waveBars  = document.getElementById("waveBars");
+  const label     = document.getElementById("micLabel");
+  const badge     = document.getElementById("statusBadge");
+  const txEl      = document.getElementById("transcript");
+  const hint      = document.getElementById("hint");
+
+  /* ── State ── */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let listening   = false;
+  let sent        = false;
+  let finalTx     = "";
+
+  if (!SR) {
+    txEl.textContent = "Speech recognition not supported — use Chrome or Edge";
+    txEl.className   = "transcript error";
+    orb.style.opacity = "0.4"; orb.style.cursor = "not-allowed";
+    return;
+  }
+
+  function setState(mode) {
+    // modes: idle | listening | done | sending | error
+    orb.className = "orb";
+    waveBars.className = "wave-bars";
+    badge.className    = "status-badge";
+    txEl.className     = "transcript";
+
+    if (mode === "idle") {
+      badge.textContent  = "Standby";
+      orb.textContent    = "🎙️";
+    } else if (mode === "listening") {
+      orb.classList.add("listening");
+      waveBars.classList.add("on");
+      badge.classList.add("listening");
+      badge.textContent  = "● Listening";
+      label.textContent  = "🎙️ Voice Input — Speak now";
+      txEl.classList.add("live");
+      hint.textContent   = "Speak clearly — auto-sends when you stop";
+    } else if (mode === "done") {
+      badge.classList.add("done");
+      badge.textContent  = "✓ Captured";
+      txEl.classList.add("sending");
+    } else if (mode === "sending") {
+      orb.classList.add("thinking");
+      orb.textContent    = "⏳";
+      badge.classList.add("thinking");
+      badge.textContent  = "Sending...";
+      txEl.classList.add("sending");
+    } else if (mode === "error") {
+      badge.textContent  = "Error";
+      txEl.classList.add("error");
+    }
+  }
+
+  function resetToIdle() {
+    finalTx = ""; sent = false;
+    setState("idle");
+    label.textContent  = "🎙️ Voice Input — Click mic to speak";
+    txEl.textContent   = "Waiting for voice...";
+    hint.textContent   = "Speech is transcribed automatically and sent to JARVIS";
+    orb.textContent    = "🎙️";
+  }
+
+  function setupRecognition() {
+    recognition = new SR();
+    recognition.continuous    = false;
+    recognition.interimResults = true;
+    recognition.lang           = "en-US";
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      listening = true; sent = false; finalTx = "";
+      setState("listening");
+      txEl.textContent = "Listening...";
+    };
+
+    recognition.onresult = (e) => {
+      let interim = "", final = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) final += t; else interim += t;
+      }
+      if (final) finalTx += final;
+      txEl.textContent = (finalTx || interim || "Listening...");
+    };
+
+    recognition.onend = () => {
+      listening = false;
+      if (finalTx.trim() && !sent) {
+        sent = true;
+        setState("done");
+        txEl.textContent = finalTx.trim();
+        // Short delay so user sees what was captured, then auto-send
+        setTimeout(() => {
+          setState("sending");
+          sendToStreamlit(finalTx.trim());
+          // Reset after 2s so the component is ready for next utterance
+          setTimeout(resetToIdle, 2000);
+        }, 400);
+      } else if (!finalTx.trim()) {
+        setState("error");
+        txEl.textContent = "No speech detected — click mic to try again";
+        hint.textContent  = "";
+        setTimeout(resetToIdle, 2000);
+      }
+    };
+
+    recognition.onerror = (e) => {
+      listening = false;
+      setState("error");
+      if (e.error === "not-allowed") {
+        txEl.textContent = "Microphone blocked — allow mic access in browser settings";
+      } else if (e.error === "no-speech") {
+        txEl.textContent = "No speech heard — try again";
+      } else {
+        txEl.textContent = "Error: " + e.error;
+      }
+      hint.textContent = "";
+      setTimeout(resetToIdle, 2500);
+    };
+  }
+
+  setupRecognition();
+
+  orb.addEventListener("click", () => {
+    if (listening) {
+      recognition.stop();
+    } else {
+      // Rebuild recognition each time to avoid state issues
+      try { recognition.abort(); } catch(_) {}
+      setupRecognition();
+      try { recognition.start(); } catch(e) {
+        setState("error");
+        txEl.textContent = "Could not start mic: " + e.message;
+        setTimeout(resetToIdle, 2000);
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>

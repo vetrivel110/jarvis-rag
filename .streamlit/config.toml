@@ -1,0 +1,7 @@
+# FIX: "none" completely stops Streamlit from inspecting any modules
+# "poll" still inspects - that's why torchvision flood continued
+[server]
+fileWatcherType = "none"
+
+[browser]
+gatherUsageStats = false

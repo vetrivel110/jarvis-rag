@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Outfit',sans-serif;}
+html,body{height:100%;background:transparent;overflow:hidden;}
+
+.card{
+  display:flex;align-items:center;gap:14px;
+  background:linear-gradient(135deg,rgba(10,10,22,0.96),rgba(5,5,15,0.98));
+  border:1px solid rgba(0,212,255,0.22);border-radius:18px;
+  padding:14px 18px;box-shadow:0 4px 24px rgba(0,0,0,0.4);
+  min-height:72px;
+}
+.orb{
+  width:54px;height:54px;border-radius:50%;flex-shrink:0;
+  background:linear-gradient(135deg,#10b981,#059669);
+  border:3px solid rgba(255,255,255,0.1);
+  color:white;font-size:22px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 22px rgba(16,185,129,0.3);
+  transition:all 0.25s;position:relative;outline:none;
+}
+.orb:hover{transform:scale(1.06);}
+.orb.listening{
+  background:linear-gradient(135deg,#ef4444,#dc2626);
+  box-shadow:0 0 32px rgba(239,68,68,0.55);
+  animation:orbPulse 1.2s ease-in-out infinite alternate;
+}
+.orb.sending{
+  background:linear-gradient(135deg,#f59e0b,#d97706);
+  box-shadow:0 0 28px rgba(245,158,11,0.45);
+}
+@keyframes orbPulse{0%{transform:scale(1)}100%{transform:scale(1.09)}}
+
+.wave{
+  position:absolute;bottom:-4px;display:flex;gap:2px;
+  align-items:flex-end;height:12px;opacity:0;transition:opacity 0.2s;
+}
+.wave.on{opacity:1;}
+.wbar{
+  width:3px;border-radius:2px;background:rgba(255,255,255,0.9);
+  animation:waveAnim 0.45s ease-in-out infinite alternate;
+}
+@keyframes waveAnim{0%{height:3px}100%{height:12px}}
+
+.right{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0;}
+.toprow{display:flex;align-items:center;justify-content:space-between;}
+.lbl{font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.8px;}
+.tx{
+  font-size:14px;font-weight:500;min-height:20px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:all 0.2s;
+}
+.tx.idle   {color:#475569;font-style:italic;}
+.tx.live   {color:#e2e8f0;}
+.tx.done   {color:#10b981;font-weight:600;}
+.tx.err    {color:#f87171;font-style:italic;}
+.badge{
+  font-size:10px;font-weight:700;padding:2px 8px;border-radius:8px;
+  transition:all 0.2s;background:rgba(71,85,105,0.25);color:#64748b;
+}
+.badge.listening{background:rgba(239,68,68,0.15);color:#ef4444;}
+.badge.done     {background:rgba(16,185,129,0.15);color:#10b981;}
+.badge.sending  {background:rgba(245,158,11,0.15);color:#f59e0b;}
+</style>
+</head>
+<body>
+
+<div class="card">
+  <button class="orb" id="orb" title="Click to speak">
+    <span id="orbIcon">&#127899;</span>
+    <div class="wave" id="wave">
+      <div class="wbar" style="animation-delay:0s"></div>
+      <div class="wbar" style="animation-delay:0.1s"></div>
+      <div class="wbar" style="animation-delay:0.2s"></div>
+      <div class="wbar" style="animation-delay:0.05s"></div>
+    </div>
+  </button>
+  <div class="right">
+    <div class="toprow">
+      <div class="lbl" id="lbl">Voice Input</div>
+      <div class="badge" id="badge">Standby</div>
+    </div>
+    <div class="tx idle" id="tx">Click the mic and speak...</div>
+  </div>
+</div>
+
+<script>
+(function(){
+  /* ================================================================
+     STREAMLIT 1.56 COMPONENT PROTOCOL — verified from Streamlit source:
+     ComponentInstance.BRYZ-p_b.js
+
+     Message types (from enum A):
+       COMPONENT_READY  = "streamlit:componentReady"
+       SET_COMPONENT_VALUE = "streamlit:setComponentValue"   <-- NOT componentValue
+       SET_FRAME_HEIGHT = "streamlit:setFrameHeight"
+       RENDER           = "streamlit:render"
+
+     NO isStreamlitMessage field required.
+     ================================================================ */
+  function stPost(msg){
+    window.parent.postMessage(msg, "*");
+  }
+
+  // Step 1: Tell Streamlit this component is ready (apiVersion MUST be 1)
+  function stReady(){
+    stPost({type:"streamlit:componentReady", apiVersion:1});
+  }
+
+  // Step 2: Set the iframe height
+  function stHeight(h){
+    stPost({type:"streamlit:setFrameHeight", height:h});
+  }
+
+  // Step 3: Send a value back to Python — type is setComponentValue (not componentValue!)
+  function stValue(val){
+    stPost({type:"streamlit:setComponentValue", value:val, dataType:"json"});
+  }
+
+  // Listen for Streamlit render events
+  window.addEventListener("message", function(e){
+    if(e.data && e.data.type === "streamlit:render"){
+      stHeight(88);
+    }
+  });
+
+  /* ── UI refs ── */
+  var orb   = document.getElementById("orb");
+  var icon  = document.getElementById("orbIcon");
+  var wave  = document.getElementById("wave");
+  var lbl   = document.getElementById("lbl");
+  var badge = document.getElementById("badge");
+  var tx    = document.getElementById("tx");
+
+  /* ── Speech recognition ── */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){
+    tx.textContent = "Speech not supported - use Chrome or Edge";
+    tx.className = "tx err";
+    orb.style.opacity = "0.4"; orb.style.cursor = "not-allowed";
+    stReady(); stHeight(88);
+    return;
+  }
+
+  var recog = null, listening = false, finalTx = "", sent = false;
+
+  function makeRecog(){
+    recog = new SR();
+    recog.continuous      = false;
+    recog.interimResults  = true;
+    recog.lang            = "en-US";
+    recog.maxAlternatives = 1;
+
+    recog.onstart = function(){
+      listening=true; sent=false; finalTx="";
+      orb.className="orb listening"; wave.className="wave on";
+      icon.innerHTML="&#9210;";
+      badge.className="badge listening"; badge.textContent="Listening";
+      lbl.textContent="Speak now...";
+      tx.className="tx live"; tx.textContent="Listening...";
+    };
+
+    recog.onresult = function(e){
+      var interim="", fin="";
+      for(var i=e.resultIndex;i<e.results.length;i++){
+        var t=e.results[i][0].transcript;
+        if(e.results[i].isFinal) fin+=t; else interim+=t;
+      }
+      if(fin) finalTx+=fin;
+      tx.textContent = finalTx||interim||"Listening...";
+    };
+
+    recog.onend = function(){
+      listening=false;
+      orb.className="orb"; wave.className="wave"; icon.innerHTML="&#127899;";
+      if(finalTx.trim() && !sent){
+        sent=true;
+        tx.className="tx done"; tx.textContent=finalTx.trim();
+        badge.className="badge sending"; badge.textContent="Sending...";
+        lbl.textContent="Sending to JARVIS";
+        orb.className="orb sending"; icon.innerHTML="&#9203;";
+        // Fire the value through Streamlit WebSocket
+        stValue(finalTx.trim());
+        setTimeout(resetUI, 1500);
+      } else if(!finalTx.trim()){
+        badge.className="badge"; badge.textContent="Standby";
+        lbl.textContent="Voice Input";
+        tx.className="tx err"; tx.textContent="No speech - tap mic to retry";
+        setTimeout(resetUI, 2000);
+      }
+    };
+
+    recog.onerror = function(e){
+      listening=false;
+      orb.className="orb"; wave.className="wave"; icon.innerHTML="&#127899;";
+      badge.className="badge"; badge.textContent="Standby";
+      lbl.textContent="Voice Input";
+      if(e.error==="not-allowed"){
+        tx.className="tx err";
+        tx.textContent="Mic blocked - allow access in browser settings";
+      } else if(e.error==="no-speech"){
+        tx.className="tx err"; tx.textContent="No speech - tap mic to retry";
+        setTimeout(resetUI, 2000);
+      } else {
+        tx.className="tx err"; tx.textContent="Error: "+e.error;
+        setTimeout(resetUI, 2000);
+      }
+    };
+  }
+
+  function resetUI(){
+    orb.className="orb"; icon.innerHTML="&#127899;";
+    wave.className="wave";
+    tx.className="tx idle"; tx.textContent="Click the mic and speak...";
+    badge.className="badge"; badge.textContent="Standby";
+    lbl.textContent="Voice Input";
+    finalTx=""; sent=false;
+  }
+
+  makeRecog();
+
+  orb.addEventListener("click", function(){
+    if(listening){ recog.stop(); return; }
+    try{ recog.abort(); }catch(_){}
+    makeRecog();
+    try{
+      recog.start();
+    }catch(err){
+      tx.className="tx err"; tx.textContent="Cannot start mic: "+err.message;
+      setTimeout(resetUI, 2500);
+    }
+  });
+
+  // Signal Streamlit the component is ready
+  stReady();
+  stHeight(88);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+[
+  {"id": "maintenance", "question": "How quickly is a routine plumbing ticket acknowledged?", "expected_text": "4 business hours", "answerable": true},
+  {"id": "handover", "question": "What documents are checked for unit handover?", "expected_text": "access-card receipt", "answerable": true},
+  {"id": "access", "question": "What is the replacement access card fee?", "expected_text": "25 demo credits", "answerable": true},
+  {"id": "escalation", "question": "When are unresolved maintenance tickets escalated?", "expected_text": "3 business days", "answerable": true},
+  {"id": "unknown", "question": "What is the selling price of apartment 1204?", "expected_text": "", "answerable": false}
+]

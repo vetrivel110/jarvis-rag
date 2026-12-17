@@ -1,0 +1,10 @@
+SYNTHETIC DEMO DATA - Fictional property operations handbook.
+This document contains no DAMAC policies, customer data, or real service commitments.
+
+At the fictional Cedar Residence, a resident reports a leaking tap by opening a maintenance ticket in the resident portal. The maintenance desk acknowledges routine plumbing tickets within 4 business hours. Emergency flooding must be reported to the building emergency desk immediately.
+
+For a unit handover at Cedar Residence, the coordinator checks proof of identity, the signed handover checklist, and the access-card receipt. The resident and coordinator record visible defects in the checklist before signing it. This demo does not specify any property prices.
+
+At Cedar Residence, a replacement access card requires identity verification at the reception desk. The fictional replacement fee is 25 demo credits. Lost cards are deactivated before a new card is issued.
+
+The Cedar Residence facilities team reviews unresolved maintenance tickets every Monday. Tickets older than 3 business days are escalated to the facilities supervisor. No personal identification documents should be added to the demo knowledge base.
